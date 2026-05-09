@@ -796,6 +796,31 @@ export const api = {
     },
   },
 
+  barberPortal: {
+    leaveRequestList(params?: { status?: string; per_page?: number }): Promise<PaginatedResponse<BarberLeaveRequest>> {
+      return request<PaginatedResponse<BarberLeaveRequest>>(`/barber/leave-requests${queryString(params)}`, {}, { auth: true });
+    },
+
+    createLeaveRequest(payload: { start_date: string; end_date: string; reason?: string | null }): Promise<DataResponse<BarberLeaveRequest>> {
+      return request<DataResponse<BarberLeaveRequest>>(
+        "/barber/leave-requests",
+        {
+          method: "POST",
+          body: JSON.stringify(payload),
+        },
+        { auth: true },
+      );
+    },
+
+    deleteLeaveRequest(id: number): Promise<void> {
+      return request<void>(`/barber/leave-requests/${id}`, { method: "DELETE" }, { auth: true });
+    },
+
+    commissions(): Promise<DataResponse<BarberCommission[]>> {
+      return request<DataResponse<BarberCommission[]>>("/barber/commissions", {}, { auth: true });
+    },
+  },
+
   service: {
     list(params?: { search?: string; category?: string; per_page?: number }): Promise<PaginatedResponse<Service>> {
       return request<PaginatedResponse<Service>>(`/services${queryString(params)}`, {}, { auth: true });

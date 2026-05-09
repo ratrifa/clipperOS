@@ -80,7 +80,7 @@ export function RootLayout({ children }: { children: React.ReactNode }) {
               <div className="size-10 rounded-xl bg-primary flex items-center justify-center transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-105">
                 <Scissors className="size-5 text-primary-foreground" />
               </div>
-              <span className="text-xl font-semibold">Elite Cuts</span>
+              <span className="text-xl font-semibold">Clipper os</span>
             </Link>
 
             <button

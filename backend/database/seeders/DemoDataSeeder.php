@@ -20,58 +20,68 @@ class DemoDataSeeder extends Seeder
      */
     public function run(): void
     {
-        $admin = User::create([
-            'name' => 'Admin ClipperOS',
-            'email' => 'admin@clipperos.test',
-            'phone' => '081100000001',
-            'password' => Hash::make('password'),
-            'role' => User::ROLE_ADMIN,
-            'is_active' => true,
-            'email_verified_at' => now(),
-        ]);
+        $admin = User::updateOrCreate(
+            ['email' => 'admin@clipperos.test'],
+            [
+                'name' => 'Admin ClipperOS',
+                'phone' => '081100000001',
+                'password' => Hash::make('password'),
+                'role' => User::ROLE_ADMIN,
+                'is_active' => true,
+                'email_verified_at' => now(),
+            ]
+        );
 
-        $memberUser = User::create([
-            'name' => 'John Smith',
-            'email' => 'john@clipperos.test',
-            'phone' => '081100000002',
-            'password' => Hash::make('password'),
-            'role' => User::ROLE_CUSTOMER,
-            'is_active' => true,
-            'email_verified_at' => now(),
-        ]);
+        $memberUser = User::updateOrCreate(
+            ['email' => 'john@clipperos.test'],
+            [
+                'name' => 'John Smith',
+                'phone' => '081100000002',
+                'password' => Hash::make('password'),
+                'role' => User::ROLE_CUSTOMER,
+                'is_active' => true,
+                'email_verified_at' => now(),
+            ]
+        );
 
-        $memberCustomer = Customer::create([
-            'user_id' => $memberUser->id,
-            'name' => $memberUser->name,
-            'email' => $memberUser->email,
-            'phone' => $memberUser->phone,
-            'member_since' => now()->subMonths(8)->toDateString(),
-            'is_verified' => true,
-        ]);
+        $memberCustomer = Customer::updateOrCreate(
+            ['user_id' => $memberUser->id],
+            [
+                'name' => $memberUser->name,
+                'email' => $memberUser->email,
+                'phone' => $memberUser->phone,
+                'member_since' => now()->subMonths(8)->toDateString(),
+                'is_verified' => true,
+            ]
+        );
 
         $barberProfiles = collect([
             ['name' => 'Marcus Johnson', 'email' => 'marcus@clipperos.test', 'phone' => '081100000101', 'rating' => 4.9],
             ['name' => 'Daniel Chen', 'email' => 'daniel@clipperos.test', 'phone' => '081100000102', 'rating' => 4.8],
             ['name' => 'Alex Rodriguez', 'email' => 'alex@clipperos.test', 'phone' => '081100000103', 'rating' => 4.9],
         ])->map(function (array $profile): Barber {
-            $user = User::create([
-                'name' => $profile['name'],
-                'email' => $profile['email'],
-                'phone' => $profile['phone'],
-                'password' => Hash::make('password'),
-                'role' => User::ROLE_BARBER,
-                'is_active' => true,
-                'email_verified_at' => now(),
-            ]);
+            $user = User::updateOrCreate(
+                ['email' => $profile['email']],
+                [
+                    'name' => $profile['name'],
+                    'phone' => $profile['phone'],
+                    'password' => Hash::make('password'),
+                    'role' => User::ROLE_BARBER,
+                    'is_active' => true,
+                    'email_verified_at' => now(),
+                ]
+            );
 
-            return Barber::create([
-                'user_id' => $user->id,
-                'display_name' => $profile['name'],
-                'phone' => $profile['phone'],
-                'rating' => $profile['rating'],
-                'is_available' => true,
-                'bio' => "{$profile['name']} is one of our senior barbers.",
-            ]);
+            return Barber::updateOrCreate(
+                ['user_id' => $user->id],
+                [
+                    'display_name' => $profile['name'],
+                    'phone' => $profile['phone'],
+                    'rating' => $profile['rating'],
+                    'is_available' => true,
+                    'bio' => "{$profile['name']} is one of our senior barbers.",
+                ]
+            );
         });
 
         $guestCustomers = collect([
@@ -79,24 +89,33 @@ class DemoDataSeeder extends Seeder
             ['name' => 'Mike Johnson', 'email' => 'mike@example.com', 'phone' => '081200000002'],
             ['name' => 'Emma Davis', 'email' => null, 'phone' => '081200000003'],
             ['name' => 'David Brown', 'email' => 'david@example.com', 'phone' => '081200000004'],
-        ])->map(fn (array $customer) => Customer::create([
-            ...$customer,
-            'member_since' => now()->subMonths(rand(1, 12))->toDateString(),
-            'is_verified' => filled($customer['email']),
-        ]));
+        ])->map(fn (array $customer) => Customer::updateOrCreate(
+            ['phone' => $customer['phone']],
+            [
+                ...$customer,
+                'member_since' => now()->subMonths(rand(1, 12))->toDateString(),
+                'is_verified' => filled($customer['email']),
+            ]
+        ));
 
         $services = collect([
             ['name' => 'Signature Haircut', 'description' => 'Precision cut with consultation, wash, and style.', 'price' => 45, 'duration_minutes' => 45, 'category' => 'Haircut', 'sort_order' => 1],
             ['name' => 'Hot Towel Shave', 'description' => 'Traditional straight razor shave with hot towel treatment.', 'price' => 35, 'duration_minutes' => 30, 'category' => 'Shave', 'sort_order' => 2],
             ['name' => 'Beard Sculpting', 'description' => 'Precision trimming and shaping with finishing oil.', 'price' => 30, 'duration_minutes' => 30, 'category' => 'Beard', 'sort_order' => 3],
             ['name' => 'Haircut + Beard Combo', 'description' => 'Complete grooming package for regulars.', 'price' => 65, 'duration_minutes' => 60, 'category' => 'Combo', 'sort_order' => 4],
-        ])->map(fn (array $service) => Service::create($service));
+        ])->map(fn (array $service) => Service::updateOrCreate(
+            ['name' => $service['name']],
+            $service
+        ));
 
         $products = collect([
             ['name' => 'Pomade - Classic Hold', 'sku' => 'PRD-001', 'category' => 'Hair Products', 'supplier' => 'Barber Supplies Co.', 'price' => 18, 'stock' => 3, 'min_stock' => 10, 'last_restocked_at' => now()->subWeeks(3), 'is_active' => true],
             ['name' => 'Shaving Cream', 'sku' => 'PRD-002', 'category' => 'Shaving Products', 'supplier' => 'Premium Grooming', 'price' => 22, 'stock' => 5, 'min_stock' => 15, 'last_restocked_at' => now()->subWeeks(4), 'is_active' => true],
             ['name' => 'Beard Oil', 'sku' => 'PRD-003', 'category' => 'Beard Products', 'supplier' => 'Beard Masters', 'price' => 15, 'stock' => 18, 'min_stock' => 10, 'last_restocked_at' => now()->subWeek(), 'is_active' => true],
-        ])->map(fn (array $product) => Product::create($product));
+        ])->map(fn (array $product) => Product::updateOrCreate(
+            ['sku' => $product['sku']],
+            $product
+        ));
 
         $promotions = collect([
             ['code' => 'SAVE10', 'name' => '10% Off All Services', 'type' => Promotion::TYPE_PERCENTAGE, 'value' => 10, 'min_spend' => 0, 'max_discount' => null, 'usage_limit' => null, 'starts_at' => now()->subWeeks(2), 'ends_at' => now()->addWeeks(2), 'is_active' => true],
@@ -104,7 +123,10 @@ class DemoDataSeeder extends Seeder
             ['code' => 'WELCOME15', 'name' => 'New Customer Welcome', 'type' => Promotion::TYPE_PERCENTAGE, 'value' => 15, 'min_spend' => 0, 'max_discount' => 25, 'usage_limit' => 100, 'starts_at' => now()->subMonths(1), 'ends_at' => now()->addMonths(2), 'is_active' => true],
             ['code' => 'WEEKEND20', 'name' => 'Weekend Special', 'type' => Promotion::TYPE_FIXED, 'value' => 20, 'min_spend' => 50, 'max_discount' => null, 'usage_limit' => 50, 'starts_at' => now()->subWeek(), 'ends_at' => now()->addWeeks(4), 'is_active' => true],
             ['code' => 'SUMMER30', 'name' => 'Summer Blowout', 'type' => Promotion::TYPE_PERCENTAGE, 'value' => 30, 'min_spend' => 100, 'max_discount' => 50, 'usage_limit' => 25, 'starts_at' => now()->addMonth(), 'ends_at' => now()->addMonths(3), 'is_active' => false],
-        ])->map(fn (array $promotion) => Promotion::create($promotion));
+        ])->map(fn (array $promotion) => Promotion::updateOrCreate(
+            ['code' => $promotion['code']],
+            $promotion
+        ));
 
         $completedBooking = Booking::create([
             'customer_id' => $memberCustomer->id,
@@ -155,7 +177,9 @@ class DemoDataSeeder extends Seeder
             'notes' => 'Sample seeded transaction.',
         ]);
 
-        $sale->items()->createMany([
+        $featuredProduct = Product::query()->where('sku', 'PRD-003')->first();
+
+        $saleItems = [
             [
                 'item_type' => 'service',
                 'service_id' => $services[0]->id,
@@ -165,18 +189,25 @@ class DemoDataSeeder extends Seeder
                 'unit_price' => $services[0]->price,
                 'line_total' => $services[0]->price,
             ],
-            [
+        ];
+
+        if ($featuredProduct) {
+            $saleItems[] = [
                 'item_type' => 'product',
                 'service_id' => null,
-                'product_id' => $products[2]->id,
-                'name' => $products[2]->name,
+                'product_id' => $featuredProduct->id,
+                'name' => $featuredProduct->name,
                 'quantity' => 1,
-                'unit_price' => $products[2]->price,
-                'line_total' => $products[2]->price,
-            ],
-        ]);
+                'unit_price' => $featuredProduct->price,
+                'line_total' => $featuredProduct->price,
+            ];
+        }
 
-        $products[2]->decrement('stock', 1);
+        $sale->items()->createMany($saleItems);
+
+        if ($featuredProduct) {
+            $featuredProduct->decrement('stock', 1);
+        }
         $promotions[0]->increment('used_count');
 
         // Add more bookings for historical data

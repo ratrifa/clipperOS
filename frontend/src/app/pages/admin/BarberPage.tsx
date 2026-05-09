@@ -10,6 +10,7 @@ import { Combobox } from "@/src/app/components/ui/ComboBox";
 import { Input } from "@/src/app/components/ui/Input";
 import { Label } from "@/src/app/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/src/app/components/ui/popover";
+import { formatDateInputWib, formatDateLabelWib, getWibTodayInput, parseDateInputWib } from "@/src/app/lib/wib-date";
 
 type BarberTab = "accounts" | "leave" | "performance" | "schedule" | "reviews" | "compensation";
 type CommissionMode = "percent" | "fixed";
@@ -54,30 +55,15 @@ const COMMISSION_MODE_OPTIONS = [
 ];
 
 function toDateInput(date: Date): string {
-  return date.toISOString().slice(0, 10);
+  return formatDateInputWib(date);
 }
 
 function parseDateInput(value: string): Date | undefined {
-  if (!value) {
-    return undefined;
-  }
-
-  const parsed = new Date(`${value}T00:00:00`);
-  return Number.isNaN(parsed.getTime()) ? undefined : parsed;
+  return parseDateInputWib(value);
 }
 
 function formatDateLabel(value: string): string {
-  const parsed = parseDateInput(value);
-  if (!parsed) {
-    return "Pilih tanggal";
-  }
-
-  return parsed.toLocaleDateString("id-ID", {
-    weekday: "short",
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  return formatDateLabelWib(value, "id-ID");
 }
 
 function DatePickerField({ value, onChange, disabled }: { value: string; onChange: (value: string) => void; disabled?: boolean }) {
@@ -156,13 +142,13 @@ export function BarberPage() {
 
   const [leaveForm, setLeaveForm] = useState({
     barberId: "",
-    startDate: toDateInput(new Date()),
-    endDate: toDateInput(new Date()),
+    startDate: getWibTodayInput(),
+    endDate: getWibTodayInput(),
     reason: "",
   });
 
   const [overrideForm, setOverrideForm] = useState({
-    date: toDateInput(new Date()),
+    date: getWibTodayInput(),
     isOff: false,
     startTime: "09:00",
     endTime: "19:00",
@@ -194,7 +180,7 @@ export function BarberPage() {
   const barberOptions = useMemo(() => barbers.map((barber) => ({ value: String(barber.id), label: barber.display_name })), [barbers]);
 
   const todayOnLeaveCount = useMemo(() => {
-    const today = toDateInput(new Date());
+    const today = getWibTodayInput();
     const barberIds = new Set<number>();
 
     leaveRequests
@@ -545,7 +531,7 @@ export function BarberPage() {
       });
 
       setOverrideForm({
-        date: toDateInput(new Date()),
+        date: getWibTodayInput(),
         isOff: false,
         startTime: "09:00",
         endTime: "19:00",

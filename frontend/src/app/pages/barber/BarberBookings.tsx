@@ -6,6 +6,7 @@ import { Button } from "../../components/ui/Button";
 import { Clock, Scissors, Check, Play, X, AlertCircle } from "lucide-react";
 import { api, Booking, getAuthSession, onSessionChange, User as AuthUser } from "@/src/lib/api";
 import { formatRupiah } from "@/src/lib/currency";
+import { getWibTodayInput } from "@/src/app/lib/wib-date";
 
 function toTimeLabel(value: string): string {
   return new Date(value).toLocaleTimeString("en-US", {
@@ -72,7 +73,7 @@ export function BarberBookings() {
       setErrorMessage(null);
 
       try {
-        const today = new Date().toISOString().slice(0, 10);
+        const today = getWibTodayInput();
         const response = await api.booking.list({ date: today, per_page: 100 });
 
         if (!active) {
@@ -103,6 +104,25 @@ export function BarberBookings() {
   const completed = useMemo(() => bookings.filter((booking) => booking.status === "completed").length, [bookings]);
   const inProgress = useMemo(() => bookings.filter((booking) => booking.status === "in_progress").length, [bookings]);
   const upcoming = useMemo(() => bookings.filter((booking) => isUpcomingStatus(booking.status)).length, [bookings]);
+  const orderedBookings = useMemo(() => {
+    return [...bookings].sort((a, b) => {
+      const aPendingRank = a.status === "pending" ? 1 : 0;
+      const bPendingRank = b.status === "pending" ? 1 : 0;
+
+      if (aPendingRank !== bPendingRank) {
+        return aPendingRank - bPendingRank;
+      }
+
+      const aTime = new Date(a.schedule_at).getTime();
+      const bTime = new Date(b.schedule_at).getTime();
+
+      if (aTime !== bTime) {
+        return aTime - bTime;
+      }
+
+      return a.id - b.id;
+    });
+  }, [bookings]);
 
   const updateStatus = async (id: number, status: string): Promise<void> => {
     setErrorMessage(null);
@@ -145,9 +165,9 @@ export function BarberBookings() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <div>
-        <h1 className="text-3xl font-bold mb-2">Today's Jobs</h1>
+        <h1 className="mb-2 text-2xl font-bold sm:text-3xl">Today's Jobs</h1>
         <p className="text-muted-foreground">
           {new Date().toLocaleDateString("en-US", {
             weekday: "long",
@@ -167,7 +187,24 @@ export function BarberBookings() {
         </Card>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <Card className="sm:hidden">
+        <div className="grid grid-cols-3 gap-2">
+          <div>
+            <p className="mb-1 text-[11px] leading-none text-muted-foreground">Completed</p>
+            <p className="text-2xl font-bold leading-none text-green-500">{completed}</p>
+          </div>
+          <div>
+            <p className="mb-1 text-[11px] leading-none text-muted-foreground">In Progress</p>
+            <p className="text-2xl font-bold leading-none text-primary">{inProgress}</p>
+          </div>
+          <div>
+            <p className="mb-1 text-[11px] leading-none text-muted-foreground">Upcoming</p>
+            <p className="text-2xl font-bold leading-none">{upcoming}</p>
+          </div>
+        </div>
+      </Card>
+
+      <div className="hidden sm:grid sm:grid-cols-3 gap-4">
         <Card>
           <p className="text-sm text-muted-foreground mb-1">Completed</p>
           <p className="text-3xl font-bold text-green-500">{completed}</p>
@@ -182,21 +219,21 @@ export function BarberBookings() {
         </Card>
       </div>
 
-      <div className="space-y-4">
-        {bookings.length > 0 ? (
-          bookings.map((booking) => (
+      <div className="space-y-3 sm:space-y-4">
+        {orderedBookings.length > 0 ? (
+          orderedBookings.map((booking) => (
             <Card key={booking.id} className={`${booking.status === "in_progress" ? "border-primary ring-2 ring-primary/20" : booking.status === "completed" ? "opacity-60" : ""}`}>
-              <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-4">
+              <div className="mb-3 flex flex-col gap-3 sm:mb-4 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                 <div className="flex gap-3 sm:gap-4">
-                  <div className="size-16 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
-                    <Scissors className="size-8 text-primary" />
+                  <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 sm:size-16">
+                    <Scissors className="size-6 text-primary sm:size-8" />
                   </div>
                   <div>
-                    <h3 className="font-semibold text-base sm:text-lg mb-1">{booking.customer?.name ?? "Customer"}</h3>
-                    <p className="text-sm text-muted-foreground mb-2">{booking.customer?.phone ?? "Phone unavailable"}</p>
-                    <div className="flex flex-wrap items-center gap-2 sm:gap-4 text-sm">
-                      <span className="flex items-center gap-1.5">
-                        <Clock className="size-4 text-muted-foreground" />
+                    <h3 className="mb-1 text-sm font-semibold sm:text-base sm:font-semibold">{booking.customer?.name ?? "Customer"}</h3>
+                    <p className="mb-2 text-xs text-muted-foreground sm:text-sm">{booking.customer?.phone ?? "Phone unavailable"}</p>
+                    <div className="flex flex-wrap items-center gap-2 text-xs sm:gap-4 sm:text-sm">
+                      <span className="flex items-center gap-1">
+                        <Clock className="size-3.5 text-muted-foreground sm:size-4" />
                         {toTimeLabel(booking.schedule_at)}
                       </span>
                       <span className="text-muted-foreground">• {toDuration(booking.schedule_at, booking.end_at)}</span>
@@ -205,31 +242,37 @@ export function BarberBookings() {
                 </div>
 
                 <div className="text-left sm:text-right">
-                  <p className="font-bold text-lg sm:text-xl text-primary mb-2">{formatRupiah(booking.price)}</p>
-                  <span className={`inline-block px-3 py-1 rounded-lg text-sm font-medium ${statusClass(booking.status)}`}>{booking.status.replace("_", " ")}</span>
+                  <p className="mb-2 text-base font-bold text-primary sm:text-xl">{formatRupiah(booking.price)}</p>
+                  <span className={`inline-block rounded-lg px-2.5 py-1 text-xs font-medium sm:px-3 sm:text-sm ${statusClass(booking.status)}`}>{booking.status.replace("_", " ")}</span>
                 </div>
               </div>
 
-              <div className="pt-4 border-t border-border">
-                <div className="flex items-center justify-between mb-3">
-                  <p className="font-medium">{booking.service?.name ?? "Service"}</p>
+              <div className="border-t border-border pt-3 sm:pt-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <p className="text-sm font-medium sm:text-base">{booking.service?.name ?? "Service"}</p>
                 </div>
 
-                <div className="flex flex-col sm:flex-row gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row">
                   {isUpcomingStatus(booking.status) && (
-                    <Button onClick={() => void updateStatus(booking.id, "in_progress")} className="flex-1 gap-2" disabled={isSaving === booking.id}>
-                      <Play className="size-4" />
-                      {isSaving === booking.id ? "Updating..." : "Start Service"}
-                    </Button>
+                    <>
+                      <Button onClick={() => void updateStatus(booking.id, "in_progress")} className="w-full gap-2 sm:flex-1" disabled={isSaving === booking.id || booking.status === "pending"}>
+                        <Play className="size-4" />
+                        {booking.status === "pending" ? "Waiting Confirmation" : isSaving === booking.id ? "Updating..." : "Start Service"}
+                      </Button>
+                      <Button variant="outline" onClick={() => void updateStatus(booking.id, "cancelled")} className="w-full gap-2 sm:w-auto" disabled={isSaving === booking.id}>
+                        <X className="size-4" />
+                        Cancel
+                      </Button>
+                    </>
                   )}
 
                   {booking.status === "in_progress" && (
                     <>
-                      <Button onClick={() => void updateStatus(booking.id, "completed")} className="flex-1 gap-2" disabled={isSaving === booking.id}>
+                      <Button onClick={() => void updateStatus(booking.id, "completed")} className="w-full gap-2 sm:flex-1" disabled={isSaving === booking.id}>
                         <Check className="size-4" />
                         {isSaving === booking.id ? "Updating..." : "Mark Complete"}
                       </Button>
-                      <Button variant="outline" onClick={() => void updateStatus(booking.id, "cancelled")} className="gap-2" disabled={isSaving === booking.id}>
+                      <Button variant="outline" onClick={() => void updateStatus(booking.id, "cancelled")} className="w-full gap-2 sm:w-auto" disabled={isSaving === booking.id}>
                         <X className="size-4" />
                         Cancel
                       </Button>
@@ -237,7 +280,7 @@ export function BarberBookings() {
                   )}
 
                   {booking.status === "completed" && (
-                    <div className="flex items-center gap-2 text-green-500 px-4 py-2">
+                    <div className="flex items-center gap-2 px-3 py-2 text-green-500 sm:px-4">
                       <Check className="size-5" />
                       <span className="font-medium">Service Completed</span>
                     </div>

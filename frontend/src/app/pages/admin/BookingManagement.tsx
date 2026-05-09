@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Search, Calendar, Trash2, RefreshCw } from "lucide-react";
 import { api, ApiError, Booking, BookingStatus } from "@/src/lib/api";
+import { Combobox } from "@/src/app/components/ui/ComboBox";
+import { ScrollArea } from "../../components/ui/scroll-area";
 
 const statusOptions: { label: string; value: "all" | BookingStatus }[] = [
   { label: "Semua", value: "all" },
@@ -22,9 +24,40 @@ function getStatusClass(status: BookingStatus) {
   return "bg-secondary/60 text-muted-foreground";
 }
 
+function SkeletonRow() {
+  return (
+    <tr className="border-b border-border/60">
+      <td className="px-4 py-3">
+        <div className="h-5 w-20 animate-pulse rounded bg-muted" />
+      </td>
+      <td className="px-4 py-3">
+        <div className="h-5 w-32 animate-pulse rounded bg-muted" />
+      </td>
+      <td className="px-4 py-3">
+        <div className="h-5 w-28 animate-pulse rounded bg-muted" />
+      </td>
+      <td className="px-4 py-3">
+        <div className="h-5 w-32 animate-pulse rounded bg-muted" />
+      </td>
+      <td className="px-4 py-3">
+        <div className="h-5 w-40 animate-pulse rounded bg-muted" />
+      </td>
+      <td className="px-4 py-3">
+        <div className="h-5 w-20 animate-pulse rounded bg-muted" />
+      </td>
+      <td className="px-4 py-3 text-right">
+        <div className="flex justify-end">
+          <div className="h-7 w-20 animate-pulse rounded bg-muted" />
+        </div>
+      </td>
+    </tr>
+  );
+}
+
 export function BookingManagement() {
   const [bookings, setBookings] = useState<Booking[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
+  const [isTableLoading, setIsTableLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,10 +65,13 @@ export function BookingManagement() {
   const [selectedStatus, setSelectedStatus] = useState<"all" | BookingStatus>("all");
 
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const [lastBookingCount, setLastBookingCount] = useState(10);
 
   async function loadBookings(showRefreshState = false) {
     if (showRefreshState) setRefreshing(true);
-    else setLoading(true);
+    else if (!hasLoadedOnce) setIsInitialLoading(true);
+    else setIsTableLoading(true);
 
     try {
       setError(null);
@@ -45,12 +81,15 @@ export function BookingManagement() {
         status: selectedStatus === "all" ? undefined : selectedStatus,
       });
       setBookings(response.data);
+      setLastBookingCount(Math.max(response.data.length, 10));
     } catch (err) {
       const message = err instanceof ApiError ? err.message : "Gagal memuat booking.";
       setError(message);
     } finally {
-      setLoading(false);
+      setIsInitialLoading(false);
+      setIsTableLoading(false);
       setRefreshing(false);
+      setHasLoadedOnce(true);
     }
   }
 
@@ -80,9 +119,7 @@ export function BookingManagement() {
     }
   };
 
-  if (loading) {
-    return <div className="rounded-xl border border-border bg-card p-8 text-muted-foreground">Memuat data booking...</div>;
-  }
+  const tableLoadingRow = isInitialLoading || isTableLoading;
 
   return (
     <div className="space-y-6">
@@ -105,20 +142,19 @@ export function BookingManagement() {
           </div>
 
           <div className="flex items-center gap-2">
-            <select
-              value={selectedStatus}
-              onChange={(event) => setSelectedStatus(event.target.value as "all" | BookingStatus)}
-              className="rounded-lg border border-border px-3 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
-            >
-              {statusOptions.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
+            <div className="w-full min-w-44 sm:w-56">
+              <Combobox
+                value={selectedStatus}
+                onChange={(value) => setSelectedStatus(value as "all" | BookingStatus)}
+                options={statusOptions}
+                placeholder="Filter status"
+                searchPlaceholder="Cari status..."
+                emptyMessage="Status tidak ditemukan."
+              />
+            </div>
 
-            <button onClick={() => loadBookings(true)} className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2.5 text-sm font-medium text-foreground transition hover:bg-secondary/40">
-              <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+            <button onClick={() => loadBookings(true)} className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-1.5 text-sm font-medium text-foreground transition hover:bg-secondary/40">
+              <RefreshCw className={`h-3 w-3 ${refreshing ? "animate-spin" : ""}`} />
               Refresh
             </button>
           </div>
@@ -128,11 +164,10 @@ export function BookingManagement() {
           <span>{filteredCountText}</span>
           {error ? <span className="font-medium text-destructive">{error}</span> : null}
         </div>
-
-        <div className="mt-4 overflow-x-auto">
+        <ScrollArea className="h-112">
           <table className="min-w-full">
             <thead>
-              <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
+              <tr className="sticky z-10 top-0 bg-card border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
                 <th className="px-4 py-3">No. Booking</th>
                 <th className="px-4 py-3">Customer</th>
                 <th className="px-4 py-3">Barber</th>
@@ -143,7 +178,9 @@ export function BookingManagement() {
               </tr>
             </thead>
             <tbody>
-              {bookings.length === 0 ? (
+              {tableLoadingRow ? (
+                Array.from({ length: lastBookingCount }).map((_, idx) => <SkeletonRow key={`skeleton-${idx}`} />)
+              ) : bookings.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-10 text-center text-sm text-muted-foreground">
                     Tidak ada booking untuk filter saat ini.
@@ -185,7 +222,7 @@ export function BookingManagement() {
               )}
             </tbody>
           </table>
-        </div>
+        </ScrollArea>
       </div>
     </div>
   );

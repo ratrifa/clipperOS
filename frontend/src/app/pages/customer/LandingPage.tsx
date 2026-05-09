@@ -54,13 +54,13 @@ export function LandingPage() {
             </h1>
             <p className="text-xl text-foreground/80 mb-8 max-w-xl">Experience the art of traditional barbering with modern precision. Book your appointment in seconds.</p>
             <div className="flex flex-wrap gap-4">
-              <Button asChild size="lg" className="gap-2">
+              <Button asChild size="lg" className="h-11 px-5 text-base gap-2">
                 <Link href="/book">
                   <Calendar className="size-5" />
                   Book Appointment
                 </Link>
               </Button>
-              <Button asChild variant="outline" size="lg">
+              <Button asChild variant="outline" size="lg" className="h-11 px-5 text-base">
                 <Link href="/member">Member Benefits</Link>
               </Button>
             </div>
@@ -110,7 +110,7 @@ export function LandingPage() {
       <section className="py-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-12">
-            <h2 className="text-3xl sm:text-4xl font-bold mb-4">Why Elite Cuts</h2>
+            <h2 className="text-3xl sm:text-4xl font-bold mb-4">Why Clipper os</h2>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
@@ -155,7 +155,7 @@ export function LandingPage() {
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <h2 className="text-3xl sm:text-4xl font-bold mb-4">Ready for Your Best Look?</h2>
           <p className="text-lg text-muted-foreground mb-8">Book in under 60 seconds. No account required.</p>
-          <Button asChild size="lg" className="gap-2">
+          <Button asChild size="lg" className="h-11 px-5 text-base gap-2">
             <Link href="/book">
               <Calendar className="size-5" />
               Book Now

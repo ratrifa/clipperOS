@@ -1,8 +1,9 @@
 ﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Search, Plus, Minus, X, Tag, User, CreditCard, DollarSign, Check, RefreshCw } from "lucide-react";
-import { api, ApiError, Customer, PaymentMethod, Product, Promotion, Service } from "@/src/lib/api";
+import { Search, Plus, Minus, X, User, CreditCard, DollarSign, RefreshCw, Phone } from "lucide-react";
+import { api, ApiError, Customer, PaymentMethod, Product, Service } from "@/src/lib/api";
+import { ScrollArea } from "../../components/ui/scroll-area";
 
 interface CartItem {
   key: string;
@@ -13,20 +14,31 @@ interface CartItem {
   type: "service" | "product";
 }
 
-function calculatePromotionDiscount(subtotal: number, promotion: Promotion | null): number {
-  if (!promotion || subtotal <= 0) return 0;
+interface CheckoutMemberPointsSummary {
+  memberName: string;
+  earnedPoints: number;
+  totalPoints: number;
+}
 
-  if (promotion.min_spend > 0 && subtotal < promotion.min_spend) {
-    return 0;
+function normalizePhone(value: string): string {
+  const digits = value.replace(/\D/g, "");
+  if (!digits) {
+    return "";
   }
 
-  const baseDiscount = promotion.type === "percentage" ? (subtotal * promotion.value) / 100 : promotion.value;
-
-  if (promotion.max_discount && promotion.max_discount > 0) {
-    return Math.min(baseDiscount, promotion.max_discount);
+  if (digits.startsWith("62")) {
+    return digits;
   }
 
-  return baseDiscount;
+  if (digits.startsWith("0")) {
+    return `62${digits.slice(1)}`;
+  }
+
+  if (digits.startsWith("8")) {
+    return `62${digits}`;
+  }
+
+  return digits;
 }
 
 function paymentLabel(method: PaymentMethod) {
@@ -46,17 +58,14 @@ export function POSPage() {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [customerSearch, setCustomerSearch] = useState("");
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
-
-  const [promoCode, setPromoCode] = useState("");
-  const [appliedPromotion, setAppliedPromotion] = useState<Promotion | null>(null);
-  const [promoError, setPromoError] = useState<string | null>(null);
+  const [memberPhone, setMemberPhone] = useState("");
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(null);
   const [activeTab, setActiveTab] = useState<"services" | "products">("services");
 
   const [submitting, setSubmitting] = useState(false);
-  const [applyingPromo, setApplyingPromo] = useState(false);
   const [saleSuccessMessage, setSaleSuccessMessage] = useState<string | null>(null);
+  const [memberPointsSummary, setMemberPointsSummary] = useState<CheckoutMemberPointsSummary | null>(null);
 
   async function loadData() {
     setLoading(true);
@@ -111,44 +120,46 @@ export function POSPage() {
     setCart((prev) => prev.filter((item) => item.key !== key));
   };
 
-  const matchedCustomers = useMemo(() => {
-    const query = customerSearch.trim().toLowerCase();
-    if (!query || selectedCustomer) return [];
+  const itemSearchQuery = customerSearch.trim().toLowerCase();
 
-    return customers.filter((customer) => customer.name.toLowerCase().includes(query) || customer.phone.toLowerCase().includes(query) || customer.code.toLowerCase().includes(query)).slice(0, 6);
-  }, [customerSearch, customers, selectedCustomer]);
+  const filteredServices = useMemo(() => {
+    if (!itemSearchQuery) {
+      return services;
+    }
+
+    return services.filter((service) => service.name.toLowerCase().includes(itemSearchQuery) || service.category.toLowerCase().includes(itemSearchQuery));
+  }, [itemSearchQuery, services]);
+
+  const filteredProducts = useMemo(() => {
+    const inStockProducts = products.filter((product) => product.stock > 0);
+
+    if (!itemSearchQuery) {
+      return inStockProducts;
+    }
+
+    return inStockProducts.filter((product) => product.name.toLowerCase().includes(itemSearchQuery) || product.category.toLowerCase().includes(itemSearchQuery));
+  }, [itemSearchQuery, products]);
 
   const subtotal = useMemo(() => cart.reduce((sum, item) => sum + item.price * item.quantity, 0), [cart]);
+  const tax = useMemo(() => subtotal * 0.08, [subtotal]);
+  const total = subtotal + tax;
 
-  const discount = useMemo(() => calculatePromotionDiscount(subtotal, appliedPromotion), [subtotal, appliedPromotion]);
-
-  const tax = useMemo(() => (subtotal - discount) * 0.08, [subtotal, discount]);
-  const total = subtotal - discount + tax;
-
-  const applyPromo = async () => {
-    if (!promoCode.trim()) return;
-
-    setApplyingPromo(true);
-    setPromoError(null);
-
-    try {
-      const response = await api.public.validatePromotionCode(promoCode.trim(), subtotal, selectedCustomer?.id);
-      setAppliedPromotion(response.data);
-      setPromoCode(response.data.code);
-    } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Promo code tidak valid.";
-      setPromoError(message);
-      setAppliedPromotion(null);
-    } finally {
-      setApplyingPromo(false);
+  const memberByPhone = useMemo(() => {
+    const normalizedInput = normalizePhone(memberPhone);
+    if (!normalizedInput) {
+      return null;
     }
-  };
 
-  const clearPromo = () => {
-    setAppliedPromotion(null);
-    setPromoCode("");
-    setPromoError(null);
-  };
+    return customers.find((customer) => normalizePhone(customer.phone) === normalizedInput) ?? null;
+  }, [memberPhone, customers]);
+
+  const earnedPointsPreview = useMemo(() => {
+    if (!memberByPhone || total <= 0) {
+      return 0;
+    }
+
+    return Math.round(total * 0.035);
+  }, [memberByPhone, total]);
 
   const handleCheckout = async () => {
     if (!paymentMethod || cart.length === 0) return;
@@ -156,11 +167,14 @@ export function POSPage() {
     setSubmitting(true);
     setError(null);
     setSaleSuccessMessage(null);
+    setMemberPointsSummary(null);
 
     try {
+      const checkoutCustomer = selectedCustomer ?? memberByPhone;
+      const earnedPoints = checkoutCustomer ? Math.round(total * 0.035) : 0;
+
       const payload = {
-        customer_id: selectedCustomer?.id,
-        promotion_code: appliedPromotion?.code,
+        customer_id: checkoutCustomer?.id,
         payment_method: paymentMethod,
         items: cart.map((item) => ({
           type: item.type,
@@ -171,12 +185,20 @@ export function POSPage() {
       };
 
       const response = await api.sale.create(payload);
-      setSaleSuccessMessage(`Transaksi berhasil. No: ${response.data.sale_number}`);
+      setSaleSuccessMessage(checkoutCustomer && earnedPoints > 0 ? `Transaksi berhasil. No: ${response.data.sale_number}. Poin +${earnedPoints} untuk ${checkoutCustomer.name}.` : `Transaksi berhasil. No: ${response.data.sale_number}`);
+
+      if (checkoutCustomer && earnedPoints > 0 && response.data.customer) {
+        setMemberPointsSummary({
+          memberName: response.data.customer.name,
+          earnedPoints,
+          totalPoints: response.data.customer.loyalty_points,
+        });
+      }
 
       setCart([]);
       setSelectedCustomer(null);
       setCustomerSearch("");
-      clearPromo();
+      setMemberPhone("");
       setPaymentMethod(null);
 
       await loadData();
@@ -195,7 +217,7 @@ export function POSPage() {
   return (
     <div className="grid min-h-[calc(100vh-8rem)] grid-cols-1 gap-4 lg:grid-cols-3">
       <div className="lg:col-span-2 space-y-4">
-        <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
+        {/* <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
@@ -237,10 +259,20 @@ export function POSPage() {
               ))}
             </div>
           ) : null}
-        </div>
+        </div> */}
 
         <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
-          <div className="mb-4 grid grid-cols-2 gap-2">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="text"
+              placeholder="Cari produk/servis dari nama atau kategori..."
+              value={customerSearch}
+              onChange={(event) => setCustomerSearch(event.target.value)}
+              className="w-full rounded-lg border border-border py-2.5 pl-10 pr-4 text-sm transition focus:border-primary focus:outline-none"
+            />
+          </div>
+          <div className="mb-4 pt-3 grid grid-cols-2 gap-2">
             <button
               onClick={() => setActiveTab("services")}
               className={`rounded-lg py-2 text-sm font-medium transition ${activeTab === "services" ? "bg-primary text-primary-foreground" : "bg-secondary/60 text-muted-foreground hover:bg-secondary/70"}`}
@@ -254,10 +286,11 @@ export function POSPage() {
               Products
             </button>
           </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {activeTab === "services"
-              ? services.map((service) => (
+          <ScrollArea className="h-160">
+            {activeTab === "services" ? (
+            filteredServices.length > 0 ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {filteredServices.map((service) => (
                   <button key={service.id} onClick={() => addToCart(service, "service")} className="rounded-xl border border-border p-3 text-left transition hover:border-primary/40 hover:bg-primary/10">
                     <p className="font-medium text-foreground">{service.name}</p>
                     <p className="mt-1 text-xs text-muted-foreground">
@@ -265,19 +298,28 @@ export function POSPage() {
                     </p>
                     <p className="mt-2 text-lg font-semibold text-primary">Rp {Math.round(service.price).toLocaleString("id-ID")}</p>
                   </button>
-                ))
-              : products
-                  .filter((product) => product.stock > 0)
-                  .map((product) => (
-                    <button key={product.id} onClick={() => addToCart(product, "product")} className="rounded-xl border border-border p-3 text-left transition hover:border-primary/40 hover:bg-primary/10">
-                      <p className="font-medium text-foreground">{product.name}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Stock: {product.stock} • {product.category}
-                      </p>
-                      <p className="mt-2 text-lg font-semibold text-primary">Rp {Math.round(product.price).toLocaleString("id-ID")}</p>
-                    </button>
-                  ))}
-          </div>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">Tidak ada service yang cocok dengan pencarian.</div>
+            )
+          ) : filteredProducts.length > 0 ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {filteredProducts.map((product) => (
+                <button key={product.id} onClick={() => addToCart(product, "product")} className="rounded-xl border border-border p-3 text-left transition hover:border-primary/40 hover:bg-primary/10">
+                  <p className="font-medium text-foreground">{product.name}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Stock: {product.stock} • {product.category}
+                  </p>
+                  <p className="mt-2 text-lg font-semibold text-primary">Rp {Math.round(product.price).toLocaleString("id-ID")}</p>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">Tidak ada product yang cocok dengan pencarian.</div>
+          )}
+          </ScrollArea>
+          
         </div>
       </div>
 
@@ -330,49 +372,29 @@ export function POSPage() {
           <div className="mt-4">
             <div className="flex gap-2">
               <div className="relative flex-1">
-                <Tag className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Phone className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <input
                   type="text"
-                  placeholder="Promo code"
-                  value={promoCode}
-                  onChange={(event) => setPromoCode(event.target.value.toUpperCase())}
-                  disabled={!!appliedPromotion}
+                  placeholder="Nomor HP member (opsional, contoh: 0812 / +62812 / 62812)"
+                  value={memberPhone}
+                  onChange={(event) => setMemberPhone(event.target.value)}
                   className="w-full rounded-lg border border-border py-2 pl-10 pr-3 text-sm focus:border-primary focus:outline-none disabled:bg-secondary/60"
                 />
               </div>
-
-              {appliedPromotion ? (
-                <button onClick={clearPromo} className="rounded-lg border border-destructive/30 px-3 py-2 text-sm text-destructive hover:bg-destructive/10">
-                  <X className="h-4 w-4" />
-                </button>
-              ) : (
-                <button
-                  onClick={applyPromo}
-                  disabled={!promoCode || cart.length === 0 || applyingPromo}
-                  className="rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {applyingPromo ? "Applying..." : "Apply"}
-                </button>
-              )}
             </div>
 
-            {appliedPromotion ? (
-              <p className="mt-1 inline-flex items-center gap-1 text-xs text-primary">
-                <Check className="h-3.5 w-3.5" />
-                Promo {appliedPromotion.code} aktif
+            {memberPhone.trim() && memberByPhone ? (
+              <p className="mt-1 text-xs text-primary">
+                Member ditemukan: {memberByPhone.name}. <br /> Estimasi poin masuk: +{earnedPointsPreview}.
               </p>
             ) : null}
-            {promoError ? <p className="mt-1 text-xs text-destructive">{promoError}</p> : null}
+            {memberPhone.trim() && !memberByPhone ? <p className="mt-1 text-xs text-muted-foreground">Nomor belum terdaftar, transaksi tetap bisa diproses tanpa poin member.</p> : null}
           </div>
 
           <div className="mt-4 space-y-2 border-t border-border pt-4 text-sm">
             <div className="flex justify-between">
               <span className="text-muted-foreground">Subtotal</span>
               <span className="font-medium text-foreground">Rp {Math.round(subtotal).toLocaleString("id-ID")}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Discount</span>
-              <span className="font-medium text-primary">- Rp {Math.round(discount).toLocaleString("id-ID")}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Tax (8%)</span>
@@ -412,6 +434,13 @@ export function POSPage() {
           </button>
 
           {saleSuccessMessage ? <p className="mt-2 text-sm text-primary">{saleSuccessMessage}</p> : null}
+          {memberPointsSummary ? (
+            <div className="mt-2 rounded-lg border border-primary/20 bg-primary/10 p-3 text-sm">
+              <p className="font-medium text-primary">Member: {memberPointsSummary.memberName}</p>
+              <p className="text-primary/90">Poin transaksi: +{memberPointsSummary.earnedPoints}</p>
+              <p className="font-semibold text-primary">Total poin terbaru: {memberPointsSummary.totalPoints}</p>
+            </div>
+          ) : null}
           {error ? <p className="mt-2 text-sm text-destructive">{error}</p> : null}
         </div>
       </div>

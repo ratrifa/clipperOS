@@ -4,12 +4,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Calendar, List, Scissors, Menu, X } from "lucide-react";
-import { getAuthSession, onSessionChange, User as AuthUser } from "@/src/lib/api";
+import { BarChart3, Calendar, CalendarClock, List, Scissors, Menu, X, LogOut } from "lucide-react";
+import { api, clearAuthSession, getAuthSession, onSessionChange, User as AuthUser } from "@/src/lib/api";
 
 const navItems = [
   { path: "/barber", label: "Schedule", icon: Calendar },
   { path: "/barber/bookings", label: "Today's Jobs", icon: List },
+  { path: "/barber/leave", label: "Request Cuti", icon: CalendarClock },
+  { path: "/barber/performance", label: "Performa", icon: BarChart3 },
 ];
 
 export function BarberLayout({ children }: { children: React.ReactNode }) {
@@ -17,6 +19,26 @@ export function BarberLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  const handleLogout = async (): Promise<void> => {
+    if (isLoggingOut) {
+      return;
+    }
+
+    setIsLoggingOut(true);
+
+    try {
+      await api.auth.logout();
+    } catch {
+      // Ignore API logout errors and clear session on the client.
+    } finally {
+      clearAuthSession();
+      setMenuOpen(false);
+      setIsLoggingOut(false);
+      router.push("/auth");
+    }
+  };
 
   useEffect(() => {
     const sync = (): void => {
@@ -82,6 +104,16 @@ export function BarberLayout({ children }: { children: React.ReactNode }) {
                   </Link>
                 );
               })}
+
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex items-center gap-2 px-3 md:px-4 py-2 rounded-lg transition-colors font-medium text-sm md:text-base text-foreground/70 hover:bg-secondary hover:text-foreground fx-pressable"
+                disabled={isLoggingOut}
+              >
+                <LogOut className="size-4" />
+                {isLoggingOut ? "Logging out..." : "Logout"}
+              </button>
             </nav>
           </div>
 
@@ -106,6 +138,16 @@ export function BarberLayout({ children }: { children: React.ReactNode }) {
                   </Link>
                 );
               })}
+
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex items-center gap-2 px-3 py-2 rounded-lg transition-colors font-medium text-foreground/70 hover:bg-secondary hover:text-foreground text-left fx-pressable"
+                disabled={isLoggingOut}
+              >
+                <LogOut className="size-4" />
+                {isLoggingOut ? "Logging out..." : "Logout"}
+              </button>
             </nav>
           )}
         </div>

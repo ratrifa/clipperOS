@@ -234,7 +234,6 @@ export function SettingsPage() {
         <div>
           <div>
             <h1 className="text-3xl font-bold mb-2">Member Settings</h1>
-            <p className="text-muted-foreground">Update your saved profile details and keep your email verification in sync. Dashboard shortcut is available in the top navbar.</p>
           </div>
         </div>
 
@@ -264,7 +263,6 @@ export function SettingsPage() {
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground mb-2">Member Overview</p>
                     <h2 className="text-xl font-semibold mb-1">{currentUser.name}</h2>
-                    <p className="text-sm text-muted-foreground">A quick snapshot of your member identity and verification status.</p>
                   </div>
                   <div className="inline-flex items-center gap-2 rounded-full border border-border bg-background/80 px-3 py-1 text-xs font-medium text-foreground">
                     <ShieldCheck className="size-3.5 text-primary" />
@@ -279,7 +277,6 @@ export function SettingsPage() {
                     </div>
                     <p className="text-xs uppercase tracking-wide text-muted-foreground">Member Code</p>
                     <p className="mt-1 font-semibold">{memberProfile?.code ?? "-"}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">Your identifier for bookings and support.</p>
                   </div>
 
                   <div className="rounded-2xl border border-border bg-background/80 p-4">
@@ -297,7 +294,6 @@ export function SettingsPage() {
                     </div>
                     <p className="text-xs uppercase tracking-wide text-muted-foreground">Last Verification</p>
                     <p className="mt-1 font-semibold">{verificationText}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">Use settings to keep your account details current.</p>
                   </div>
                 </div>
               </Card>

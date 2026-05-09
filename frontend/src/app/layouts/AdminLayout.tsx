@@ -4,8 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { LayoutDashboard, Calendar, CreditCard, Users, Scissors, Package, Tag, BarChart3, Menu, X, UserRoundCog } from "lucide-react";
-import { getAuthSession, onSessionChange, User as AuthUser } from "@/src/lib/api";
+import { LayoutDashboard, Calendar, CreditCard, Users, Scissors, Package, Tag, BarChart3, Menu, X, UserRoundCog, LogOut } from "lucide-react";
+import { api, clearAuthSession, getAuthSession, onSessionChange, User as AuthUser } from "@/src/lib/api";
 
 const navItems = [
   { path: "/admin", label: "Dashboard", icon: LayoutDashboard },
@@ -24,6 +24,26 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  const handleLogout = async (): Promise<void> => {
+    if (isLoggingOut) {
+      return;
+    }
+
+    setIsLoggingOut(true);
+
+    try {
+      await api.auth.logout();
+    } catch {
+      // Ignore API logout errors and clear session on the client.
+    } finally {
+      clearAuthSession();
+      setSidebarOpen(false);
+      setIsLoggingOut(false);
+      router.push("/auth");
+    }
+  };
 
   useEffect(() => {
     const sync = (): void => {
@@ -115,6 +135,15 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
 
             <div className="flex items-center gap-4 ml-auto">
               <div className="text-sm text-muted-foreground">{currentUser.name}</div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm font-medium text-foreground/80 hover:text-foreground hover:bg-secondary transition-colors"
+                disabled={isLoggingOut}
+              >
+                <LogOut className="size-4" />
+                {isLoggingOut ? "Logging out..." : "Logout"}
+              </button>
             </div>
           </div>
         </header>

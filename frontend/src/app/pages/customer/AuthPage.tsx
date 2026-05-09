@@ -198,7 +198,7 @@ export function AuthPage() {
           <div className="inline-flex items-center justify-center size-16 rounded-2xl bg-primary mb-4">
             <Scissors className="size-8 text-primary-foreground" />
           </div>
-          <h1 className="text-2xl font-bold">Elite Cuts</h1>
+          <h1 className="text-2xl font-bold">Clipper os</h1>
         </div>
 
         {mode === "verify" ? (

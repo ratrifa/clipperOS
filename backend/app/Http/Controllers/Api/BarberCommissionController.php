@@ -9,9 +9,30 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\Response;
 
 class BarberCommissionController extends Controller
 {
+    public function current(Request $request): JsonResponse
+    {
+        $barber = $request->user()?->barber;
+
+        if (! $barber) {
+            return response()->json([
+                'message' => 'Barber profile not found for the authenticated user.',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
+        $rows = $barber->commissions()
+            ->with('service')
+            ->orderBy('service_id')
+            ->get();
+
+        return response()->json([
+            'data' => $rows,
+        ]);
+    }
+
     public function index(Barber $barber): JsonResponse
     {
         $rows = $barber->commissions()

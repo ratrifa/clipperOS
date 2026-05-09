@@ -1,50 +1,127 @@
 ﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Search, Mail, Phone, Calendar, BadgeCheck, Trash2, RefreshCw } from "lucide-react";
+import { Search, Mail, Phone, Calendar, BadgeCheck, Trash2, RefreshCw, UserRound } from "lucide-react";
 import { api, ApiError, Customer } from "@/src/lib/api";
+import { Combobox } from "@/src/app/components/ui/ComboBox";
+
+const verifiedFilterOptions: Array<{ label: string; value: "all" | "member" | "verified" | "unverified" }> = [
+  { label: "Semua", value: "all" },
+  { label: "Member", value: "member" },
+  { label: "Verified", value: "verified" },
+  { label: "Belum Verified", value: "unverified" },
+];
+
+function CustomerCardSkeleton() {
+  return (
+    <div className="rounded-xl border border-border p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="space-y-2">
+          <div className="h-5 w-36 animate-pulse rounded bg-muted" />
+          <div className="h-4 w-20 animate-pulse rounded bg-muted" />
+        </div>
+        <div className="h-6 w-20 animate-pulse rounded-full bg-muted" />
+      </div>
+
+      <div className="mt-3 space-y-2">
+        <div className="h-4 w-44 animate-pulse rounded bg-muted" />
+        <div className="h-4 w-32 animate-pulse rounded bg-muted" />
+        <div className="h-4 w-40 animate-pulse rounded bg-muted" />
+      </div>
+
+      <div className="mt-4 grid grid-cols-3 gap-2 border-t border-border/60 pt-4">
+        <div className="space-y-2 text-center">
+          <div className="mx-auto h-5 w-12 animate-pulse rounded bg-muted" />
+          <div className="mx-auto h-3 w-10 animate-pulse rounded bg-muted" />
+        </div>
+        <div className="space-y-2 text-center">
+          <div className="mx-auto h-5 w-16 animate-pulse rounded bg-muted" />
+          <div className="mx-auto h-3 w-10 animate-pulse rounded bg-muted" />
+        </div>
+        <div className="space-y-2 text-center">
+          <div className="mx-auto h-5 w-12 animate-pulse rounded bg-muted" />
+          <div className="mx-auto h-3 w-10 animate-pulse rounded bg-muted" />
+        </div>
+      </div>
+
+      <div className="mt-4 flex justify-end">
+        <div className="h-7 w-20 animate-pulse rounded bg-muted" />
+      </div>
+    </div>
+  );
+}
 
 export function CustomerManagement() {
   const [customers, setCustomers] = useState<Customer[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
+  const [isCardLoading, setIsCardLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [searchTerm, setSearchTerm] = useState("");
-  const [verifiedFilter, setVerifiedFilter] = useState<"all" | "verified" | "unverified">("all");
+  const [verifiedFilter, setVerifiedFilter] = useState<"all" | "member" | "verified" | "unverified">("all");
 
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const [lastCustomerCount, setLastCustomerCount] = useState(6);
 
   async function loadCustomers(showRefresh = false) {
-    if (showRefresh) setRefreshing(true);
-    else setLoading(true);
+    if (showRefresh) {
+      setRefreshing(true);
+    } else if (!hasLoadedOnce) {
+      setIsInitialLoading(true);
+    } else {
+      setIsCardLoading(true);
+    }
 
     try {
       setError(null);
       const response = await api.customer.list({
         per_page: 60,
-        search: searchTerm.trim() || undefined,
-        verified:
-          verifiedFilter === "all"
-            ? undefined
-            : verifiedFilter === "verified"
-              ? true
-              : false,
       });
       setCustomers(response.data);
+      setLastCustomerCount(Math.max(response.data.length, 6));
     } catch (err) {
       const message = err instanceof ApiError ? err.message : "Gagal memuat data customer.";
       setError(message);
     } finally {
-      setLoading(false);
+      setIsInitialLoading(false);
+      setIsCardLoading(false);
       setRefreshing(false);
+      setHasLoadedOnce(true);
     }
   }
 
   useEffect(() => {
-    loadCustomers(false);
+    void loadCustomers(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchTerm, verifiedFilter]);
+  }, [verifiedFilter]);
+
+  const filteredCustomers = useMemo(() => {
+    return customers.filter((customer) => {
+      const matchesFilter =
+        verifiedFilter === "all" ||
+        (verifiedFilter === "member" && Boolean(customer.user)) ||
+        (verifiedFilter === "verified" && customer.is_verified) ||
+        (verifiedFilter === "unverified" && !customer.is_verified);
+
+      if (!matchesFilter) {
+        return false;
+      }
+
+      const query = searchTerm.trim().toLowerCase();
+      if (!query) {
+        return true;
+      }
+
+      return (
+        customer.name.toLowerCase().includes(query) ||
+        customer.email?.toLowerCase().includes(query) ||
+        customer.phone.toLowerCase().includes(query) ||
+        customer.code.toLowerCase().includes(query)
+      );
+    });
+  }, [customers, searchTerm, verifiedFilter]);
 
   const stats = useMemo(() => {
     const totalCustomers = customers.length;
@@ -70,12 +147,8 @@ export function CustomerManagement() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="rounded-xl border border-border bg-card p-8 text-muted-foreground">
-        Memuat data customer...
-      </div>
-    );
+  if (isInitialLoading) {
+    return <div className="rounded-xl border border-border bg-card p-8 text-muted-foreground">Memuat customer management...</div>;
   }
 
   return (
@@ -85,7 +158,7 @@ export function CustomerManagement() {
         <p className="mt-1 text-sm text-muted-foreground">Kelola relasi pelanggan, kunjungan, dan loyalitas.</p>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
           <p className="text-sm text-muted-foreground">Total Customers</p>
           <p className="mt-2 text-3xl font-semibold text-foreground">{stats.totalCustomers}</p>
@@ -93,12 +166,6 @@ export function CustomerManagement() {
         <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
           <p className="text-sm text-muted-foreground">Verified Members</p>
           <p className="mt-2 text-3xl font-semibold text-primary">{stats.verifiedMembers}</p>
-        </div>
-        <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
-          <p className="text-sm text-muted-foreground">Total Revenue</p>
-          <p className="mt-2 text-3xl font-semibold text-primary">
-            Rp {Math.round(stats.totalRevenue).toLocaleString("id-ID")}
-          </p>
         </div>
       </div>
 
@@ -116,21 +183,19 @@ export function CustomerManagement() {
           </div>
 
           <div className="flex items-center gap-2">
-            <select
-              value={verifiedFilter}
-              onChange={(event) => setVerifiedFilter(event.target.value as "all" | "verified" | "unverified")}
-              className="rounded-lg border border-border px-3 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
-            >
-              <option value="all">Semua</option>
-              <option value="verified">Verified</option>
-              <option value="unverified">Belum Verified</option>
-            </select>
+            <div className="w-full min-w-44 sm:w-56">
+              <Combobox
+                value={verifiedFilter}
+                onChange={(value) => setVerifiedFilter(value as "all" | "verified" | "unverified")}
+                options={verifiedFilterOptions}
+                placeholder="Filter customer"
+                searchPlaceholder="Cari filter..."
+                emptyMessage="Filter tidak ditemukan."
+              />
+            </div>
 
-            <button
-              onClick={() => loadCustomers(true)}
-              className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2.5 text-sm font-medium text-foreground transition hover:bg-secondary/40"
-            >
-              <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+            <button onClick={() => void loadCustomers(true)} className="inline-flex items-center gap-2 rounded-lg border border-border px-2.5 py-1.5 text-sm font-medium text-foreground transition hover:bg-secondary/40">
+              <RefreshCw className={`h-3 w-3 ${refreshing ? "animate-spin" : ""}`} />
               Refresh
             </button>
           </div>
@@ -142,28 +207,36 @@ export function CustomerManagement() {
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {customers.length === 0 ? (
-            <div className="col-span-full rounded-lg border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
-              Tidak ada data customer untuk filter saat ini.
-            </div>
+          {isCardLoading ? (
+            Array.from({ length: lastCustomerCount }).map((_, idx) => <CustomerCardSkeleton key={`customer-skeleton-${idx}`} />)
+          ) : filteredCustomers.length === 0 ? (
+            <div className="col-span-full rounded-lg border border-dashed border-border p-10 text-center text-sm text-muted-foreground">Tidak ada data customer untuk filter saat ini.</div>
           ) : (
-            customers.map((customer) => (
+            filteredCustomers.map((customer) => (
               <div key={customer.id} className="rounded-xl border border-border p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <h3 className="font-semibold text-foreground">{customer.name}</h3>
                     <p className="text-xs text-muted-foreground">#{customer.code}</p>
                   </div>
-                  {customer.is_verified ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2.5 py-1 text-xs font-medium text-primary">
-                      <BadgeCheck className="h-3.5 w-3.5" />
-                      Verified
-                    </span>
-                  ) : (
-                    <span className="inline-flex rounded-full bg-secondary/60 px-2.5 py-1 text-xs font-medium text-muted-foreground">
-                      Unverified
-                    </span>
-                  )}
+
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    {customer.user ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-300">
+                        <UserRound className="h-3.5 w-3.5" />
+                        Member
+                      </span>
+                    ) : null}
+
+                    {customer.is_verified ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2.5 py-1 text-xs font-medium text-primary">
+                        <BadgeCheck className="h-3.5 w-3.5" />
+                        Verified
+                      </span>
+                    ) : (
+                      <span className="inline-flex rounded-full bg-secondary/60 px-2.5 py-1 text-xs font-medium text-muted-foreground">Unverified</span>
+                    )}
+                  </div>
                 </div>
 
                 <div className="mt-3 space-y-1.5 text-sm text-muted-foreground">
@@ -179,9 +252,7 @@ export function CustomerManagement() {
                   </div>
                   <div className="flex items-center gap-2">
                     <Calendar className="h-4 w-4 text-muted-foreground" />
-                    <span>
-                      Member sejak {customer.member_since ? new Date(customer.member_since).toLocaleDateString("id-ID") : "-"}
-                    </span>
+                    <span>Member sejak {customer.member_since ? new Date(customer.member_since).toLocaleDateString("id-ID") : "-"}</span>
                   </div>
                 </div>
 
@@ -191,9 +262,7 @@ export function CustomerManagement() {
                     <p className="text-xs text-muted-foreground">Visits</p>
                   </div>
                   <div>
-                    <p className="text-lg font-semibold text-primary">
-                      Rp {Math.round(customer.total_spent).toLocaleString("id-ID")}
-                    </p>
+                    <p className="text-lg font-semibold text-primary">Rp {Math.round(customer.total_spent).toLocaleString("id-ID")}</p>
                     <p className="text-xs text-muted-foreground">Spent</p>
                   </div>
                   <div>
@@ -204,7 +273,7 @@ export function CustomerManagement() {
 
                 <div className="mt-4 flex justify-end">
                   <button
-                    onClick={() => handleDelete(customer)}
+                    onClick={() => void handleDelete(customer)}
                     disabled={deletingId === customer.id}
                     className="inline-flex items-center gap-1 rounded-lg border border-destructive/30 px-3 py-1.5 text-xs font-medium text-destructive transition hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-60"
                   >
@@ -220,4 +289,3 @@ export function CustomerManagement() {
     </div>
   );
 }
-

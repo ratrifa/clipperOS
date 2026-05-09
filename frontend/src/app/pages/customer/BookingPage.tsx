@@ -11,6 +11,7 @@ import { Calendar } from "../../components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "../../components/ui/popover";
 import { api, ApiError, BookingAvailability, getAuthSession, onSessionChange, Barber, Service, User as AuthUser } from "@/src/lib/api";
 import { formatRupiah } from "@/src/lib/currency";
+import { formatDateInputWib, formatDateLabelWib, getWibTodayStart, parseDateInputWib } from "@/src/app/lib/wib-date";
 
 const timeSlots = ["09:00 AM", "09:30 AM", "10:00 AM", "10:30 AM", "11:00 AM", "11:30 AM", "12:00 PM", "12:30 PM", "01:00 PM", "01:30 PM", "02:00 PM", "02:30 PM", "03:00 PM", "03:30 PM", "04:00 PM", "04:30 PM", "05:00 PM", "05:30 PM"];
 
@@ -24,9 +25,23 @@ function readApiError(error: unknown): string {
 }
 
 function combineDateAndTime(date: string, time: string): string {
-  const localDate = slotDateTime(date, time);
+  const [clock, period] = time.split(" ");
+  const [hourText, minuteText] = clock.split(":");
+  let hour = Number(hourText);
+  const minute = Number(minuteText);
 
-  return localDate.toISOString();
+  if (period === "PM" && hour < 12) {
+    hour += 12;
+  }
+
+  if (period === "AM" && hour === 12) {
+    hour = 0;
+  }
+
+  const hour24 = String(hour).padStart(2, "0");
+  const minute24 = String(minute).padStart(2, "0");
+
+  return new Date(`${date}T${hour24}:${minute24}:00+07:00`).toISOString();
 }
 
 function slotDateTime(date: string, time: string): Date {
@@ -43,7 +58,7 @@ function slotDateTime(date: string, time: string): Date {
     hour = 0;
   }
 
-  const localDate = new Date(`${date}T00:00:00`);
+  const localDate = parseDateInputWib(date) ?? new Date(`${date}T00:00:00+07:00`);
   localDate.setHours(hour, minute, 0, 0);
 
   return localDate;
@@ -54,21 +69,11 @@ function formatDisplayDate(value: string): string {
     return "Pick a date";
   }
 
-  const parsedDate = new Date(`${value}T00:00:00`);
-  return parsedDate.toLocaleDateString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  return formatDateLabelWib(value, "en-US");
 }
 
 function formatDateInputValue(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
+  return formatDateInputWib(date);
 }
 
 export function BookingPage() {
@@ -84,6 +89,7 @@ export function BookingPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [occupiedSchedules, setOccupiedSchedules] = useState<BookingAvailability[]>([]);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [selectedServiceCategory, setSelectedServiceCategory] = useState<string>("Haircut");
 
   const [formData, setFormData] = useState({
     service: "",
@@ -237,6 +243,38 @@ export function BookingPage() {
 
   const selectedService = useMemo(() => services.find((service) => String(service.id) === formData.service), [services, formData.service]);
 
+  const serviceCategories = useMemo(() => {
+    const categories = [...new Set(services.map((service) => service.category).filter(Boolean))];
+
+    return categories.sort((a, b) => {
+      if (a.toLowerCase() === "haircut") {
+        return -1;
+      }
+
+      if (b.toLowerCase() === "haircut") {
+        return 1;
+      }
+
+      return a.localeCompare(b);
+    });
+  }, [services]);
+
+  const filteredServices = useMemo(() => {
+    return services.filter((service) => service.category === selectedServiceCategory);
+  }, [services, selectedServiceCategory]);
+
+  useEffect(() => {
+    if (serviceCategories.length === 0) {
+      return;
+    }
+
+    if (serviceCategories.includes(selectedServiceCategory)) {
+      return;
+    }
+
+    setSelectedServiceCategory(serviceCategories[0]);
+  }, [selectedServiceCategory, serviceCategories]);
+
   const selectedBarber = useMemo(() => barbers.find((barber) => String(barber.id) === formData.barber), [barbers, formData.barber]);
   const memberCustomer = currentUser?.role === "customer" ? currentUser.customer : null;
   const memberEmail = currentUser?.email ?? memberCustomer?.email ?? "";
@@ -352,8 +390,24 @@ export function BookingPage() {
                   <Scissors className="size-6 text-primary" />
                   Select Service
                 </h2>
+                <div className="mb-4 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  <div className="flex w-max gap-3 pr-1">
+                    {serviceCategories.map((category) => (
+                      <button
+                        key={category}
+                        type="button"
+                        onClick={() => setSelectedServiceCategory(category)}
+                        className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${
+                          selectedServiceCategory === category ? "border-primary bg-primary/15 text-primary" : "border-border text-foreground/80 hover:bg-secondary"
+                        }`}
+                      >
+                        {category}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {services.map((service) => (
+                  {filteredServices.map((service) => (
                     <Card
                       key={service.id}
                       hover
@@ -373,6 +427,11 @@ export function BookingPage() {
                       </div>
                     </Card>
                   ))}
+                  {filteredServices.length === 0 ? (
+                    <Card className="md:col-span-2">
+                      <p className="text-sm text-muted-foreground">No services found for this category.</p>
+                    </Card>
+                  ) : null}
                 </div>
               </div>
               <Button type="button" onClick={() => setStep(2)} disabled={!formData.service} className="w-full">
@@ -432,14 +491,14 @@ export function BookingPage() {
                   <PopoverContent className="w-auto p-0" align="start">
                     <Calendar
                       mode="single"
-                      selected={formData.date ? new Date(`${formData.date}T00:00:00`) : undefined}
+                      selected={formData.date ? parseDateInputWib(formData.date) : undefined}
                       onSelect={(selectedDate) =>
                         setFormData((prev) => ({
                           ...prev,
                           date: selectedDate ? formatDateInputValue(selectedDate) : "",
                         }))
                       }
-                      disabled={(date) => date < new Date(new Date().setHours(0, 0, 0, 0))}
+                      disabled={(date) => date < getWibTodayStart()}
                       initialFocus
                     />
                   </PopoverContent>

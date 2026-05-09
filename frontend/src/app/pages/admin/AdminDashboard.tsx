@@ -7,6 +7,7 @@ import { DollarSign, Users, Calendar, Clock, Scissors, AlertCircle } from "lucid
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { api, Booking } from "@/src/lib/api";
 import { formatRupiah } from "@/src/lib/currency";
+import { ScrollArea } from "../../components/ui/scroll-area";
 
 type AdminDashboardData = Awaited<ReturnType<typeof api.dashboard.admin>>["data"];
 
@@ -210,7 +211,8 @@ export function AdminDashboard() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2">
-          <Card>
+
+          <ScrollArea className="h-100 rounded-md border p-4">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-semibold">Today's Schedule</h3>
               <Button size="sm" variant="outline">
@@ -242,7 +244,8 @@ export function AdminDashboard() {
                 <p className="text-sm text-muted-foreground">No bookings scheduled for today.</p>
               )}
             </div>
-          </Card>
+          </ScrollArea>
+
         </div>
 
         <div className="space-y-6">

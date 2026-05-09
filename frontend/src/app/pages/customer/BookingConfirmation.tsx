@@ -154,16 +154,18 @@ export function BookingConfirmation() {
               ) : null}
             </div>
 
-            <div className="mt-4 flex items-start gap-2 rounded-lg border border-border bg-background/70 px-3 py-2 text-xs text-muted-foreground">
-              <BadgeCheck className="mt-0.5 size-4 text-primary" />
-              <p>
-                Data diri ada yang salah? perbaiki di{" "}
-                <Link href="/member/settings" className="font-medium text-primary hover:underline">
-                  settings
-                </Link>
-                .
-              </p>
+            {isCustomerLoggedIn? (
+              <div className="mt-4 flex items-start gap-2 rounded-lg border border-border bg-background/70 px-3 py-2 text-xs text-muted-foreground">
+                <BadgeCheck className="mt-0.5 size-4 text-primary" />
+                <p>
+                 Data diri ada yang salah? perbaiki di{" "}
+                  <Link href="/member/settings" className="font-medium text-primary hover:underline">
+                   settings
+                  </Link>
+                  .
+                </p>
             </div>
+            ) : null}
           </Card>
         )}
 

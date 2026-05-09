@@ -8,9 +8,90 @@ use App\Models\BarberLeaveRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\Response;
 
 class BarberLeaveRequestController extends Controller
 {
+    public function indexForBarber(Request $request): JsonResponse
+    {
+        $barber = $request->user()?->barber;
+
+        if (! $barber) {
+            return response()->json([
+                'message' => 'Barber profile not found for the authenticated user.',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
+        $query = BarberLeaveRequest::query()
+            ->with(['barber.user', 'reviewedBy'])
+            ->where('barber_id', $barber->id)
+            ->latest('requested_at');
+
+        if ($status = $request->string('status')->toString()) {
+            $query->where('status', $status);
+        }
+
+        return response()->json(
+            $query->paginate($request->integer('per_page', 50))
+        );
+    }
+
+    public function storeForBarber(Request $request): JsonResponse
+    {
+        $barber = $request->user()?->barber;
+
+        if (! $barber) {
+            return response()->json([
+                'message' => 'Barber profile not found for the authenticated user.',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
+        $validated = $request->validate([
+            'start_date' => ['required', 'date'],
+            'end_date' => ['required', 'date', 'after_or_equal:start_date'],
+            'reason' => ['nullable', 'string'],
+        ]);
+
+        $leaveRequest = BarberLeaveRequest::create([
+            'barber_id' => $barber->id,
+            'start_date' => $validated['start_date'],
+            'end_date' => $validated['end_date'],
+            'reason' => $validated['reason'] ?? null,
+            'status' => BarberLeaveRequest::STATUS_PENDING,
+            'requested_at' => now(),
+        ]);
+
+        $this->syncBarberAvailability($barber);
+
+        return response()->json([
+            'message' => 'Leave request created successfully.',
+            'data' => $leaveRequest->fresh()->load(['barber.user', 'reviewedBy']),
+        ], JsonResponse::HTTP_CREATED);
+    }
+
+    public function destroyForBarber(Request $request, BarberLeaveRequest $barberLeaveRequest): JsonResponse
+    {
+        $barber = $request->user()?->barber;
+
+        if (! $barber || $barberLeaveRequest->barber_id !== $barber->id) {
+            return response()->json([
+                'message' => 'You are not authorized to delete this leave request.',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
+        if ($barberLeaveRequest->status !== BarberLeaveRequest::STATUS_PENDING) {
+            return response()->json([
+                'message' => 'Only pending leave requests can be deleted.',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $barberLeaveRequest->delete();
+
+        $this->syncBarberAvailability($barber);
+
+        return response()->json([], JsonResponse::HTTP_NO_CONTENT);
+    }
+
     public function index(Request $request)
     {
         $query = BarberLeaveRequest::query()
@@ -84,7 +165,7 @@ class BarberLeaveRequestController extends Controller
             isset($validated['start_date'])
             && ! isset($validated['end_date'])
             && $barberLeaveRequest->end_date
-            && $validated['start_date'] > $barberLeaveRequest->end_date->toDateString()
+            && $validated['start_date'] > (string) $barberLeaveRequest->end_date
         ) {
             return response()->json([
                 'message' => 'The start date must be before or equal to end date.',
@@ -98,7 +179,7 @@ class BarberLeaveRequestController extends Controller
             isset($validated['end_date'])
             && ! isset($validated['start_date'])
             && $barberLeaveRequest->start_date
-            && $validated['end_date'] < $barberLeaveRequest->start_date->toDateString()
+            && $validated['end_date'] < (string) $barberLeaveRequest->start_date
         ) {
             return response()->json([
                 'message' => 'The end date must be after or equal to start date.',

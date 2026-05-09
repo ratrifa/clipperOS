@@ -48,10 +48,6 @@ class Customer extends Model
             if (blank($customer->code)) {
                 $customer->code = sprintf('CUS%05d', ((int) static::max('id')) + 1);
             }
-
-            if (blank($customer->member_since)) {
-                $customer->member_since = now()->toDateString();
-            }
         });
     }
 
@@ -83,8 +79,7 @@ class Customer extends Model
         $this->forceFill([
             'total_visits' => $completedBookings,
             'total_spent' => (float) $paidSales->sum('total'),
-            'loyalty_points' => (int) round($paidSales->sum('total') * 10),
-            'member_since' => $this->member_since ?? now()->toDateString(),
+            'loyalty_points' => (int) round($paidSales->sum('total') * 0.035),
             'is_verified' => $this->is_verified || filled($this->email),
             'email' => $this->email ?: $this->user?->email,
             'name' => $this->name ?: $this->user?->name,

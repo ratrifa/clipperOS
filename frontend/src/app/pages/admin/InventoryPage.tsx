@@ -1,7 +1,7 @@
 ﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Search, AlertCircle, Package, RefreshCw, Plus, Trash2 } from "lucide-react";
+import { Search, AlertCircle, Package, RefreshCw, Plus, Trash2, X } from "lucide-react";
 import { api, ApiError, Product } from "@/src/lib/api";
 
 export function InventoryPage() {
@@ -16,6 +16,19 @@ export function InventoryPage() {
 
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+
+  const [showForm, setShowForm] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [formData, setFormData] = useState({
+    name: "",
+    sku: "",
+    category: "",
+    supplier: "",
+    price: "",
+    stock: "",
+    min_stock: "",
+  });
 
   async function loadProducts(showRefresh = false) {
     if (showRefresh) setRefreshing(true);
@@ -115,6 +128,42 @@ export function InventoryPage() {
     }
   };
 
+  const handleCreateProduct = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setFormError(null);
+    setSubmitting(true);
+
+    try {
+      const response = await api.product.create({
+        name: formData.name.trim(),
+        sku: formData.sku.trim(),
+        category: formData.category.trim(),
+        supplier: formData.supplier.trim() || null,
+        price: Number(formData.price),
+        stock: Number(formData.stock),
+        min_stock: Number(formData.min_stock),
+        is_active: true,
+      });
+
+      setProducts((prev) => [response.data, ...prev]);
+      setFormData({
+        name: "",
+        sku: "",
+        category: "",
+        supplier: "",
+        price: "",
+        stock: "",
+        min_stock: "",
+      });
+      setShowForm(false);
+    } catch (err) {
+      const message = err instanceof ApiError ? err.message : "Gagal membuat produk.";
+      setFormError(message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   if (loading) {
     return <div className="rounded-xl border border-border bg-card p-8 text-muted-foreground">Memuat data inventory...</div>;
   }
@@ -196,6 +245,11 @@ export function InventoryPage() {
               <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
               Refresh
             </button>
+
+            <button onClick={() => setShowForm(true)} className="inline-flex items-center gap-2 rounded-lg border border-border bg-primary px-3 py-2.5 text-sm font-medium text-primary-foreground transition hover:bg-primary/90">
+              <Plus className="h-4 w-4" />
+              Create
+            </button>
           </div>
         </div>
 
@@ -276,6 +330,120 @@ export function InventoryPage() {
           </table>
         </div>
       </div>
+
+      {showForm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <div className="rounded-xl border border-border bg-card p-6 shadow-lg w-full max-w-md mx-4">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-xl font-semibold">Tambah Produk Baru</h2>
+              <button onClick={() => setShowForm(false)} className="text-muted-foreground hover:text-foreground">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {formError && <div className="mb-4 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{formError}</div>}
+
+            <form onSubmit={handleCreateProduct} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium mb-1">Nama Produk</label>
+                <input
+                  type="text"
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  className="w-full rounded-lg border border-border px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                  placeholder="Contoh: Pomade - Classic Hold"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-1">SKU</label>
+                <input
+                  type="text"
+                  value={formData.sku}
+                  onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
+                  className="w-full rounded-lg border border-border px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                  placeholder="PRD-001"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-1">Kategori</label>
+                <input
+                  type="text"
+                  value={formData.category}
+                  onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                  className="w-full rounded-lg border border-border px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                  placeholder="Hair Products"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-1">Supplier</label>
+                <input
+                  type="text"
+                  value={formData.supplier}
+                  onChange={(e) => setFormData({ ...formData, supplier: e.target.value })}
+                  className="w-full rounded-lg border border-border px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                  placeholder="Barber Supplies Co. (opsional)"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium mb-1">Harga (Rp)</label>
+                  <input
+                    type="number"
+                    value={formData.price}
+                    onChange={(e) => setFormData({ ...formData, price: e.target.value })}
+                    className="w-full rounded-lg border border-border px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                    placeholder="18000"
+                    min="0"
+                    step="1000"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">Stok</label>
+                  <input
+                    type="number"
+                    value={formData.stock}
+                    onChange={(e) => setFormData({ ...formData, stock: e.target.value })}
+                    className="w-full rounded-lg border border-border px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                    placeholder="10"
+                    min="0"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-1">Min. Stok</label>
+                <input
+                  type="number"
+                  value={formData.min_stock}
+                  onChange={(e) => setFormData({ ...formData, min_stock: e.target.value })}
+                  className="w-full rounded-lg border border-border px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                  placeholder="5"
+                  min="0"
+                  required
+                />
+              </div>
+
+              <div className="flex gap-2 pt-4">
+                <button type="button" onClick={() => setShowForm(false)} className="flex-1 rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground transition hover:bg-secondary/40">
+                  Batal
+                </button>
+                <button type="submit" disabled={submitting} className="flex-1 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 disabled:opacity-60">
+                  {submitting ? "Membuat..." : "Tambah Produk"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

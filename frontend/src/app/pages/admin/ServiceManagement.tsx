@@ -1,7 +1,7 @@
 ﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Search, Clock, DollarSign, Trash2, RefreshCw } from "lucide-react";
+import { Search, Clock, DollarSign, Trash2, RefreshCw, Plus, X } from "lucide-react";
 import { api, ApiError, Service } from "@/src/lib/api";
 
 export function ServiceManagement() {
@@ -15,6 +15,17 @@ export function ServiceManagement() {
 
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+
+  const [showForm, setShowForm] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [formData, setFormData] = useState({
+    name: "",
+    description: "",
+    price: "",
+    duration_minutes: "",
+    category: "",
+  });
 
   async function loadServices(showRefresh = false) {
     if (showRefresh) setRefreshing(true);
@@ -53,16 +64,8 @@ export function ServiceManagement() {
   const stats = useMemo(() => {
     const totalServices = filteredServices.length;
     const activeServices = filteredServices.filter((service) => service.is_active).length;
-    const averagePrice =
-      totalServices > 0
-        ? Math.round(filteredServices.reduce((sum, service) => sum + service.price, 0) / totalServices)
-        : 0;
-    const averageDuration =
-      totalServices > 0
-        ? Math.round(
-            filteredServices.reduce((sum, service) => sum + service.duration_minutes, 0) / totalServices,
-          )
-        : 0;
+    const averagePrice = totalServices > 0 ? Math.round(filteredServices.reduce((sum, service) => sum + service.price, 0) / totalServices) : 0;
+    const averageDuration = totalServices > 0 ? Math.round(filteredServices.reduce((sum, service) => sum + service.duration_minutes, 0) / totalServices) : 0;
 
     return { totalServices, activeServices, averagePrice, averageDuration };
   }, [filteredServices]);
@@ -71,9 +74,7 @@ export function ServiceManagement() {
     setUpdatingId(service.id);
     try {
       const response = await api.service.update(service.id, { is_active: !service.is_active });
-      setServices((prev) =>
-        prev.map((item) => (item.id === service.id ? { ...item, is_active: response.data.is_active } : item)),
-      );
+      setServices((prev) => prev.map((item) => (item.id === service.id ? { ...item, is_active: response.data.is_active } : item)));
     } catch (err) {
       const message = err instanceof ApiError ? err.message : "Gagal mengubah status service.";
       window.alert(message);
@@ -98,12 +99,40 @@ export function ServiceManagement() {
     }
   };
 
+  const handleCreateService = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setFormError(null);
+    setSubmitting(true);
+
+    try {
+      const response = await api.service.create({
+        name: formData.name.trim(),
+        description: formData.description.trim() || null,
+        price: Number(formData.price),
+        duration_minutes: Number(formData.duration_minutes),
+        category: formData.category.trim(),
+        is_active: true,
+      });
+
+      setServices((prev) => [response.data, ...prev]);
+      setFormData({
+        name: "",
+        description: "",
+        price: "",
+        duration_minutes: "",
+        category: "",
+      });
+      setShowForm(false);
+    } catch (err) {
+      const message = err instanceof ApiError ? err.message : "Gagal membuat service.";
+      setFormError(message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   if (loading) {
-    return (
-      <div className="rounded-xl border border-border bg-card p-8 text-muted-foreground">
-        Memuat data layanan...
-      </div>
-    );
+    return <div className="rounded-xl border border-border bg-card p-8 text-muted-foreground">Memuat data layanan...</div>;
   }
 
   return (
@@ -146,11 +175,7 @@ export function ServiceManagement() {
           </div>
 
           <div className="flex items-center gap-2">
-            <select
-              value={selectedCategory}
-              onChange={(event) => setSelectedCategory(event.target.value)}
-              className="rounded-lg border border-border px-3 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
-            >
+            <select value={selectedCategory} onChange={(event) => setSelectedCategory(event.target.value)} className="rounded-lg border border-border px-3 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none">
               {categories.map((category) => (
                 <option key={category} value={category}>
                   {category === "all" ? "Semua kategori" : category}
@@ -158,12 +183,14 @@ export function ServiceManagement() {
               ))}
             </select>
 
-            <button
-              onClick={() => loadServices(true)}
-              className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2.5 text-sm font-medium text-foreground transition hover:bg-secondary/40"
-            >
+            <button onClick={() => loadServices(true)} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2.5 text-sm font-medium text-foreground transition hover:bg-secondary/40">
               <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
               Refresh
+            </button>
+
+            <button onClick={() => setShowForm(true)} className="inline-flex items-center gap-2 rounded-lg border border-border bg-primary px-3 py-2.5 text-sm font-medium text-primary-foreground transition hover:bg-primary/90">
+              <Plus className="h-4 w-4" />
+              Create
             </button>
           </div>
         </div>
@@ -175,26 +202,16 @@ export function ServiceManagement() {
 
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {filteredServices.length === 0 ? (
-            <div className="col-span-full rounded-lg border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
-              Tidak ada service untuk filter saat ini.
-            </div>
+            <div className="col-span-full rounded-lg border border-dashed border-border p-10 text-center text-sm text-muted-foreground">Tidak ada service untuk filter saat ini.</div>
           ) : (
             filteredServices.map((service) => (
               <div key={service.id} className="rounded-xl border border-border p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <h3 className="font-semibold text-foreground">{service.name}</h3>
-                    <span className="mt-1 inline-flex rounded-full bg-primary/15 px-2.5 py-1 text-xs font-medium text-primary">
-                      {service.category}
-                    </span>
+                    <span className="mt-1 inline-flex rounded-full bg-primary/15 px-2.5 py-1 text-xs font-medium text-primary">{service.category}</span>
                   </div>
-                  <span
-                    className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
-                      service.is_active ? "bg-primary/15 text-primary" : "bg-secondary/60 text-muted-foreground"
-                    }`}
-                  >
-                    {service.is_active ? "Active" : "Inactive"}
-                  </span>
+                  <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${service.is_active ? "bg-primary/15 text-primary" : "bg-secondary/60 text-muted-foreground"}`}>{service.is_active ? "Active" : "Inactive"}</span>
                 </div>
 
                 <p className="mt-3 min-h-12 text-sm text-muted-foreground">{service.description ?? "Tanpa deskripsi"}</p>
@@ -216,11 +233,7 @@ export function ServiceManagement() {
                     disabled={updatingId === service.id}
                     className="rounded-lg border border-border px-3 py-2 text-xs font-medium text-foreground transition hover:bg-secondary/40 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    {updatingId === service.id
-                      ? "Updating..."
-                      : service.is_active
-                        ? "Set Inactive"
-                        : "Set Active"}
+                    {updatingId === service.id ? "Updating..." : service.is_active ? "Set Inactive" : "Set Active"}
                   </button>
                   <button
                     onClick={() => handleDelete(service)}
@@ -236,7 +249,95 @@ export function ServiceManagement() {
           )}
         </div>
       </div>
+
+      {showForm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <div className="rounded-xl border border-border bg-card p-6 shadow-lg w-full max-w-md mx-4">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-xl font-semibold">Buat Service Baru</h2>
+              <button onClick={() => setShowForm(false)} className="text-muted-foreground hover:text-foreground">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {formError && <div className="mb-4 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{formError}</div>}
+
+            <form onSubmit={handleCreateService} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium mb-1">Nama Layanan</label>
+                <input
+                  type="text"
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  className="w-full rounded-lg border border-border px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                  placeholder="Contoh: Signature Haircut"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-1">Kategori</label>
+                <input
+                  type="text"
+                  value={formData.category}
+                  onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                  className="w-full rounded-lg border border-border px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                  placeholder="Contoh: Haircut"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-1">Harga (Rp)</label>
+                <input
+                  type="number"
+                  value={formData.price}
+                  onChange={(e) => setFormData({ ...formData, price: e.target.value })}
+                  className="w-full rounded-lg border border-border px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                  placeholder="45000"
+                  min="0"
+                  step="1000"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-1">Durasi (menit)</label>
+                <input
+                  type="number"
+                  value={formData.duration_minutes}
+                  onChange={(e) => setFormData({ ...formData, duration_minutes: e.target.value })}
+                  className="w-full rounded-lg border border-border px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                  placeholder="45"
+                  min="15"
+                  step="15"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-1">Deskripsi</label>
+                <textarea
+                  value={formData.description}
+                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  className="w-full rounded-lg border border-border px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                  placeholder="Deskripsi layanan (opsional)"
+                  rows={3}
+                />
+              </div>
+
+              <div className="flex gap-2 pt-4">
+                <button type="button" onClick={() => setShowForm(false)} className="flex-1 rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground transition hover:bg-secondary/40">
+                  Batal
+                </button>
+                <button type="submit" disabled={submitting} className="flex-1 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 disabled:opacity-60">
+                  {submitting ? "Membuat..." : "Buat Service"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
-

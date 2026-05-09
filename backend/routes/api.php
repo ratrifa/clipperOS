@@ -60,6 +60,14 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/member/dashboard', [DashboardController::class, 'member'])->middleware('role:customer');
     Route::get('/barber/dashboard', [DashboardController::class, 'barber'])->middleware('role:barber');
 
+    Route::middleware('role:barber')->group(function (): void {
+        Route::get('/barber/leave-requests', [BarberLeaveRequestController::class, 'indexForBarber']);
+        Route::post('/barber/leave-requests', [BarberLeaveRequestController::class, 'storeForBarber']);
+        Route::delete('/barber/leave-requests/{barberLeaveRequest}', [BarberLeaveRequestController::class, 'destroyForBarber']);
+
+        Route::get('/barber/commissions', [BarberCommissionController::class, 'current']);
+    });
+
     Route::middleware('role:admin')->group(function (): void {
         Route::get('/dashboard', [DashboardController::class, 'index']);
         Route::get('/reports/overview', [ReportController::class, 'overview']);
